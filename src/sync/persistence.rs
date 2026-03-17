@@ -167,6 +167,7 @@ mod tests {
                     is_completed: false,
                     completion_date: None,
                     due_date: Some("2026-03-01".to_string()),
+                    due_time: None,
                     notes: None,
                     list: "Shopping".to_string(),
                 },

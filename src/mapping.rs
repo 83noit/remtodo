@@ -62,6 +62,11 @@ pub fn reminder_to_task(r: &Reminder, map: &PriorityMap) -> Task {
         parts.push(format!("due:{date}"));
     }
 
+    // due time (time:HHMM tag — used by TTDL agenda)
+    if let Some(ref time) = r.due_time {
+        parts.push(format!("time:{time}"));
+    }
+
     // eid (sync identity)
     parts.push(format!("eid:{}", r.external_id));
 
@@ -80,6 +85,7 @@ mod tests {
             external_id: "ext-456".to_string(),
             title: "Buy milk".to_string(),
             due_date: Some("2026-03-01".to_string()),
+            due_time: None,
             priority: 0,
             is_completed: false,
             completion_date: None,
@@ -220,6 +226,24 @@ mod tests {
         let task = reminder_to_task(&r, &default_map());
         let line = format!("{task}");
         assert!(!line.contains("due:"));
+    }
+
+    #[test]
+    fn test_due_time_emits_time_tag() {
+        let mut r = base_reminder();
+        r.due_time = Some("0930".to_string());
+
+        let task = reminder_to_task(&r, &default_map());
+        let line = format!("{task}");
+        assert!(line.contains("time:0930"), "expected time:0930 in: {line}");
+        assert_eq!(task.tags.get("time").map(|s| s.as_str()), Some("0930"));
+    }
+
+    #[test]
+    fn test_no_due_time_no_time_tag() {
+        let task = reminder_to_task(&base_reminder(), &default_map());
+        let line = format!("{task}");
+        assert!(!line.contains("time:"), "unexpected time: tag in: {line}");
     }
 
     #[test]

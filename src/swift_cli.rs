@@ -48,6 +48,10 @@ pub struct CreateReminderInput {
     pub list_name: String,
     pub priority: i32,
     pub due_date: Option<String>,
+    /// Time-of-day for the due date, as `"HHMM"` (24-hour, zero-padded).
+    /// Only meaningful when `due_date` is also set.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub due_time: Option<String>,
     pub notes: Option<String>,
     pub is_completed: bool,
     pub completion_date: Option<String>,
@@ -268,6 +272,7 @@ mod tests {
             list_name: "Tasks".to_string(),
             priority: 0,
             due_date: None,
+            due_time: None,
             notes: None,
             is_completed: false,
             completion_date: None,
@@ -283,6 +288,7 @@ mod tests {
             is_completed: None,
             completion_date: None,
             due_date: None,
+            due_time: None,
             notes: None,
         }
     }
@@ -478,6 +484,7 @@ echo '[{"ok":true,"deleted":true}]'
             list_name: "Tasks".to_string(),
             priority: 0,
             due_date: Some("2026-03-15".to_string()),
+            due_time: None,
             notes: None,
             is_completed: false,
             completion_date: None,

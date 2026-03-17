@@ -26,6 +26,9 @@ pub struct ReminderUpdate {
     pub completion_date: Option<Option<String>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub due_date: Option<Option<String>>,
+    /// `None` = unchanged, `Some(None)` = clear time, `Some(Some("HHMM"))` = set time.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub due_time: Option<Option<String>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub notes: Option<Option<String>>,
 }

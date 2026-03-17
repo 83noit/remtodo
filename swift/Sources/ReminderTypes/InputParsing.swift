@@ -60,3 +60,17 @@ public func clearableDate(from dict: [String: Any], key: String) -> ClearableDat
     }
     return ClearableDate(isPresent: true, date: dayFormatter.date(from: str))
 }
+
+// MARK: - Time Parsing
+
+/// Parse a `"HHMM"` string (24-hour, zero-padded) into `(hour, minute)`.
+///
+/// Returns `nil` for `nil` input, wrong length, non-numeric values, or
+/// out-of-range components (hour > 23, minute > 59).
+public func parseHHMM(_ s: String?) -> (Int, Int)? {
+    guard let s = s, s.count == 4,
+          let h = Int(s.prefix(2)), let m = Int(s.suffix(2)),
+          h >= 0 && h <= 23, m >= 0 && m <= 59
+    else { return nil }
+    return (h, m)
+}

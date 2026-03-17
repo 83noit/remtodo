@@ -9,6 +9,10 @@ pub struct Reminder {
     pub external_id: String,
     pub title: String,
     pub due_date: Option<String>,
+    /// Time-of-day component of the due date, as `"HHMM"` (24-hour, zero-padded).
+    /// `None` when the reminder has no due time (date-only or no due date).
+    #[serde(default)]
+    pub due_time: Option<String>,
     pub priority: i32,
     pub is_completed: bool,
     pub completion_date: Option<String>,

@@ -115,4 +115,42 @@ final class InputParsingTests: XCTestCase {
         XCTAssertNil(strResult.value)
         XCTAssertNil(dateResult.date)
     }
+
+    // MARK: - parseHHMM
+
+    func testParseHHMMValid() {
+        XCTAssertEqual(parseHHMM("0900").map { "\($0.0),\($0.1)" }, "9,0")
+        XCTAssertEqual(parseHHMM("1430").map { "\($0.0),\($0.1)" }, "14,30")
+        XCTAssertEqual(parseHHMM("2359").map { "\($0.0),\($0.1)" }, "23,59")
+        XCTAssertEqual(parseHHMM("0000").map { "\($0.0),\($0.1)" }, "0,0")
+        XCTAssertEqual(parseHHMM("1200").map { "\($0.0),\($0.1)" }, "12,0")
+    }
+
+    func testParseHHMMInvalidNil() {
+        XCTAssertNil(parseHHMM(nil as String?))
+    }
+
+    func testParseHHMMInvalidShort() {
+        XCTAssertNil(parseHHMM("900"))
+        XCTAssertNil(parseHHMM("90"))
+    }
+
+    func testParseHHMMInvalidLong() {
+        XCTAssertNil(parseHHMM("09000"))
+    }
+
+    func testParseHHMMInvalidHour() {
+        XCTAssertNil(parseHHMM("2400"))
+        XCTAssertNil(parseHHMM("9900"))
+    }
+
+    func testParseHHMMInvalidMinute() {
+        XCTAssertNil(parseHHMM("0060"))
+        XCTAssertNil(parseHHMM("1299"))
+    }
+
+    func testParseHHMMNonNumeric() {
+        XCTAssertNil(parseHHMM("abcd"))
+        XCTAssertNil(parseHHMM("12ab"))
+    }
 }

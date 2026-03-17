@@ -86,6 +86,11 @@ func findReminderInList(_ reminders: [EKReminder], eid: String) -> EKReminder? {
 
 func reminderToOutput(_ r: EKReminder, listName: String) -> ReminderOutput {
     let dueDate: String? = r.dueDateComponents?.date.map { dayFormatter.string(from: $0) }
+    // Extract time-of-day directly from DateComponents (no Date conversion needed).
+    let dueTime: String? = r.dueDateComponents.flatMap { comps in
+        guard let h = comps.hour, let m = comps.minute else { return nil }
+        return String(format: "%02d%02d", h, m)
+    }
     let completionDate: String? = r.completionDate.map { dayFormatter.string(from: $0) }
     let creationDate: String? = r.creationDate.map { dayFormatter.string(from: $0) }
     let lastModified: String? = r.lastModifiedDate.map { isoFormatter.string(from: $0) }
@@ -94,6 +99,7 @@ func reminderToOutput(_ r: EKReminder, listName: String) -> ReminderOutput {
         externalId: r.calendarItemExternalIdentifier,
         title: r.title ?? "Untitled",
         dueDate: dueDate,
+        dueTime: dueTime,
         priority: r.priority,
         isCompleted: r.isCompleted,
         completionDate: completionDate,
@@ -127,7 +133,12 @@ func createReminderCore(store: EKEventStore, input: [String: Any], commit: Bool)
     if let dueDateStr = input["dueDate"] as? String,
        let date = dayFormatter.date(from: dueDateStr)
     {
-        reminder.dueDateComponents = dateOnlyComponents(from: date)
+        var comps = dateOnlyComponents(from: date)
+        if let (h, m) = parseHHMM(input["dueTime"] as? String) {
+            comps.hour = h
+            comps.minute = m
+        }
+        reminder.dueDateComponents = comps
     }
 
     if let completionDateStr = input["completionDate"] as? String,
@@ -172,8 +183,44 @@ func updateReminderCore(store: EKEventStore, input: [String: Any], commit: Bool)
     }
 
     let dueDateResult = clearableDate(from: input, key: "dueDate")
-    if dueDateResult.isPresent {
-        reminder.dueDateComponents = dueDateResult.date.map { dateOnlyComponents(from: $0) }
+    let dueTimeResult = clearableString(from: input, key: "dueTime")
+
+    if dueDateResult.isPresent || dueTimeResult.isPresent {
+        if dueDateResult.isPresent {
+            // Date changed — rebuild DateComponents, then carry forward or apply time.
+            if let newDate = dueDateResult.date {
+                var comps = dateOnlyComponents(from: newDate)
+                // Determine which time to apply: new dueTime > existing time > no time.
+                let timeToApply: (Int, Int)? = {
+                    if dueTimeResult.isPresent {
+                        return parseHHMM(dueTimeResult.value)
+                    }
+                    guard let existing = reminder.dueDateComponents,
+                          let h = existing.hour, let m = existing.minute else { return nil }
+                    return (h, m)
+                }()
+                if let (h, m) = timeToApply {
+                    comps.hour = h
+                    comps.minute = m
+                }
+                reminder.dueDateComponents = comps
+            } else {
+                reminder.dueDateComponents = nil
+            }
+        } else {
+            // Only time changed — update or clear time on existing due date.
+            if var comps = reminder.dueDateComponents {
+                if let (h, m) = parseHHMM(dueTimeResult.value) {
+                    comps.hour = h
+                    comps.minute = m
+                } else {
+                    comps.hour = nil
+                    comps.minute = nil
+                }
+                reminder.dueDateComponents = comps
+            }
+            // If there is no existing due date, a time-only update is a no-op.
+        }
     }
 
     let notesResult = clearableString(from: input, key: "notes")
@@ -184,15 +231,6 @@ func updateReminderCore(store: EKEventStore, input: [String: Any], commit: Bool)
     let completionResult = clearableDate(from: input, key: "completionDate")
     if completionResult.isPresent {
         reminder.completionDate = completionResult.date
-    }
-
-    // Passive cleanup: strip any time component from an existing due date.
-    // todo.txt is date-only; a 00:00 time makes Reminders show the item in red
-    // all day. Any update is an opportunity to silently fix legacy entries.
-    if var components = reminder.dueDateComponents {
-        components.hour = nil
-        components.minute = nil
-        reminder.dueDateComponents = components
     }
 
     try store.save(reminder, commit: commit)

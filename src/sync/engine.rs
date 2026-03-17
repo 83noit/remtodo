@@ -719,6 +719,7 @@ pub fn apply_task_actions(
                     item.fields.is_completed = updated_task.finished;
                     item.fields.completion_date = task_completion_date(updated_task);
                     item.fields.due_date = task_due_date(updated_task);
+                    item.fields.due_time = task_due_time(updated_task);
                     // notes preserved: tasks no longer carry note: tags
                     item.task_line_hash = task_line_hash(updated_task);
                     item.reminders_field_hash = synced_field_hash(&item.fields);
@@ -738,6 +739,7 @@ pub fn apply_task_actions(
                         item.fields.is_completed = task.finished;
                         item.fields.completion_date = task_completion_date(task);
                         item.fields.due_date = task_due_date(task);
+                        item.fields.due_time = task_due_time(task);
                         // notes preserved: tasks no longer carry note: tags
                         item.task_line_hash = task_line_hash(task);
                         item.reminders_field_hash = synced_field_hash(&item.fields);
@@ -774,6 +776,7 @@ pub fn apply_task_actions(
                     is_completed: task.finished,
                     completion_date: task_completion_date(task),
                     due_date: task_due_date(task),
+                    due_time: task_due_time(task),
                     notes: None, // tasks no longer carry note: tags
                     list: config.reminders_list.clone(),
                 };
@@ -818,6 +821,7 @@ pub fn apply_task_actions(
                     item.fields.is_completed = updated_task.finished;
                     item.fields.completion_date = task_completion_date(updated_task);
                     item.fields.due_date = task_due_date(updated_task);
+                    item.fields.due_time = task_due_time(updated_task);
                     // notes preserved: tasks no longer carry note: tags
                     item.task_line_hash = task_line_hash(updated_task);
                     item.reminders_field_hash = synced_field_hash(&item.fields);
@@ -948,6 +952,8 @@ struct TaskFieldUpdates {
     title: Option<String>,
     /// `Some(None)` = remove; `Some(Some(s))` = set to s.
     due_date: Option<Option<String>>,
+    /// `Some(None)` = remove `time:` tag; `Some(Some("HHMM"))` = set/update start time.
+    due_time: Option<Option<String>>,
     priority: Option<i32>,
     is_completed: Option<bool>,
     completion_date: Option<Option<String>>,
@@ -957,6 +963,7 @@ impl TaskFieldUpdates {
     fn is_empty(&self) -> bool {
         self.title.is_none()
             && self.due_date.is_none()
+            && self.due_time.is_none()
             && self.priority.is_none()
             && self.is_completed.is_none()
             && self.completion_date.is_none()
@@ -968,6 +975,8 @@ impl TaskFieldUpdates {
 struct ReminderFieldUpdates {
     title: Option<String>,
     due_date: Option<Option<String>>,
+    /// `Some(None)` = clear time; `Some(Some("HHMM"))` = set time.
+    due_time: Option<Option<String>>,
     notes: Option<Option<String>>,
     priority: Option<i32>,
     is_completed: Option<bool>,
@@ -978,6 +987,7 @@ impl ReminderFieldUpdates {
     fn is_empty(&self) -> bool {
         self.title.is_none()
             && self.due_date.is_none()
+            && self.due_time.is_none()
             && self.notes.is_none()
             && self.priority.is_none()
             && self.is_completed.is_none()
@@ -1023,6 +1033,80 @@ pub fn task_due_date(task: &Task) -> Option<String> {
 /// Extract the completion date as a `YYYY-MM-DD` string from the task.
 pub fn task_completion_date(task: &Task) -> Option<String> {
     task.finish_date.map(|d| d.format("%Y-%m-%d").to_string())
+}
+
+/// Extract the start time from a task's `time:` tag as a normalised `"HHMM"` string.
+///
+/// TTDL accepts 3-or-4-digit numeric values (`900` = 09:00, `1430` = 14:30) using
+/// integer division: `h = v / 100`, `m = v % 100`.  This function normalises to the
+/// canonical 4-digit zero-padded form so comparisons with the Reminders-side value
+/// (always 4-digit) are reliable.
+///
+/// Supports both `time:HHMM` and `time:HHMM-HHMM` (start+end); only the start is
+/// returned since Apple Reminders has no end-time concept.
+pub fn task_due_time(task: &Task) -> Option<String> {
+    task.tags.get("time").and_then(|v| {
+        let start = v.split('-').next()?;
+        parse_hhmm_value(start)
+    })
+}
+
+/// Parse a TTDL time value string (3–4 digits, no separator) into a normalised
+/// `"HHMM"` string.  Returns `None` for invalid input.
+fn parse_hhmm_value(s: &str) -> Option<String> {
+    if s.len() < 3 {
+        return None;
+    }
+    let n: u32 = s.parse().ok()?;
+    let h = n / 100;
+    let m = n % 100;
+    if h > 23 || m > 59 {
+        return None;
+    }
+    Some(format!("{h:02}{m:02}"))
+}
+
+/// Convert a normalised `"HHMM"` string to total minutes since midnight.
+fn hhmm_to_minutes(s: &str) -> Option<u32> {
+    if s.len() != 4 {
+        return None;
+    }
+    let h: u32 = s[0..2].parse().ok()?;
+    let m: u32 = s[2..4].parse().ok()?;
+    if h > 23 || m > 59 {
+        return None;
+    }
+    Some(h * 60 + m)
+}
+
+/// Convert total minutes since midnight to a normalised `"HHMM"` string,
+/// clamped to `"2359"` on overflow.
+fn minutes_to_hhmm(mins: u32) -> String {
+    let clamped = mins.min(23 * 60 + 59);
+    format!("{:02}{:02}", clamped / 60, clamped % 60)
+}
+
+/// Build the `time:` tag value to write when the start time changes.
+///
+/// If the task currently has `time:HHMM-HHMM`, the duration is preserved and
+/// the end time is recomputed from the new start.  Otherwise, only the start
+/// time is written (`time:HHMM`).
+fn compute_time_tag_with_new_start(task: &Task, new_start: &str) -> String {
+    if let Some(tag_val) = task.tags.get("time") {
+        let parts: Vec<&str> = tag_val.splitn(2, '-').collect();
+        if parts.len() == 2 {
+            if let (Some(old_start_mins), Some(old_end_mins), Some(new_start_mins)) = (
+                hhmm_to_minutes(parts[0]),
+                hhmm_to_minutes(parts[1]),
+                hhmm_to_minutes(new_start),
+            ) {
+                let duration = old_end_mins.saturating_sub(old_start_mins);
+                let new_end = minutes_to_hhmm(new_start_mins + duration);
+                return format!("{new_start}-{new_end}");
+            }
+        }
+    }
+    new_start.to_string()
 }
 
 /// Notes live in Reminders only — tasks never carry a `note:` tag.
@@ -1098,6 +1182,7 @@ pub fn build_field_state_from_reminder(r: &Reminder) -> SyncedFieldState {
         is_completed: r.is_completed,
         completion_date: r.completion_date.clone(),
         due_date: r.due_date.clone(),
+        due_time: r.due_time.clone(),
         notes: r.notes.clone(),
         list: r.list.clone(),
     }
@@ -1344,6 +1429,22 @@ fn apply_task_updates(task: &Task, updates: &TaskFieldUpdates, map: &PriorityMap
         }
     }
 
+    // ── Due time (time: tag) ───────────────────────────────────────────────
+    // When a new start time arrives from Reminders and the task already has a
+    // `time:HHMM-HHMM` end time, the end time is recomputed preserving the
+    // original duration.  A plain `time:HHMM` is simply replaced.
+    if let Some(ref due_time) = updates.due_time {
+        match due_time {
+            Some(new_start) => {
+                let tag_val = compute_time_tag_with_new_start(task, new_start);
+                t.update_tag_with_value("time", &tag_val);
+            }
+            None => {
+                t.update_tag_with_value("time", "");
+            }
+        }
+    }
+
     // ── Completion ─────────────────────────────────────────────────────────
     // Must be processed before priority so that mapped contexts are properly stripped.
     if let Some(completed) = updates.is_completed {
@@ -1416,6 +1517,7 @@ fn build_reminder_update(
         is_completed: upd.is_completed,
         completion_date: upd.completion_date.clone(),
         due_date: upd.due_date.clone(),
+        due_time: upd.due_time.clone(),
         notes: upd.notes.clone(),
     }
 }
@@ -1435,6 +1537,7 @@ fn task_to_reminder_update(
         is_completed: Some(task.finished),
         completion_date: Some(task_completion_date(task)),
         due_date: Some(task_due_date(task)),
+        due_time: Some(task_due_time(task)),
         notes: None, // notes live in Reminders only; never push from task
     }
 }
@@ -1632,6 +1735,36 @@ fn three_way_diff(
         }
     }
 
+    // ── Due time ───────────────────────────────────────────────────────────
+    // Follows the `due_date` writeback flag — if the user has made due_date
+    // task-authoritative, due_time should follow the same policy.
+    {
+        let r_val = reminder.due_time.clone();
+        let t_val = task_due_time(task);
+        let b_val = baseline.due_time.clone();
+        let r_changed = r_val != b_val;
+        let t_changed = t_val != b_val;
+        match (r_changed, t_changed) {
+            (true, false) => {
+                if writeback.due_date {
+                    t_upd.due_time = Some(r_val);
+                } else {
+                    r_upd.due_time = Some(t_val);
+                }
+            }
+            (false, true) => r_upd.due_time = Some(t_val),
+            (true, true) if r_val == t_val => {} // converged
+            (true, true) => {
+                if task_wins || !writeback.due_date {
+                    r_upd.due_time = Some(t_val);
+                } else {
+                    t_upd.due_time = Some(r_val);
+                }
+            }
+            _ => {}
+        }
+    }
+
     (t_upd, r_upd)
 }
 
@@ -1741,6 +1874,7 @@ mod tests {
                 external_id: self.eid.clone(),
                 title: self.title,
                 due_date: self.due,
+                due_time: None,
                 priority: self.priority,
                 is_completed: self.is_completed,
                 completion_date: self.completion_date,
@@ -1808,6 +1942,7 @@ mod tests {
             is_completed: false,
             completion_date: None,
             due_date: None,
+            due_time: None,
             notes: None,
             list: "Tasks".to_string(),
         };
@@ -3950,6 +4085,7 @@ mod tests {
                 is_completed: false,
                 completion_date: None,
                 due_date: Some("2026-02-26".to_string()),
+                due_time: None,
                 notes: None,
                 list: "Tasks".to_string(), // owned by Tasks, not To-do
             };
@@ -4144,6 +4280,7 @@ mod tests {
             is_completed: false,
             completion_date: None,
             due_date: Some("2026-03-01".to_string()),
+            due_time: None,
             notes: None,
             list: "Tasks".to_string(),
         };
@@ -4158,6 +4295,7 @@ mod tests {
             is_completed: false,
             completion_date: None,
             due_date: None,
+            due_time: None,
             notes: None,
             list: "Tasks".to_string(),
         };
@@ -4166,6 +4304,155 @@ mod tests {
             ..f1.clone()
         };
         assert_ne!(synced_field_hash(&f1), synced_field_hash(&f2));
+    }
+
+    // ── task_due_time / time: tag helpers ──────────────────────────────────────
+
+    #[test]
+    fn task_due_time_4digit_hhmm() {
+        let task = task_from_line("Buy milk time:0930 eid:e1");
+        assert_eq!(super::task_due_time(&task).as_deref(), Some("0930"));
+    }
+
+    #[test]
+    fn task_due_time_3digit_normalised() {
+        // TTDL accepts "900" as 9:00 AM; we normalise to "0900".
+        let task = task_from_line("Buy milk time:900 eid:e1");
+        assert_eq!(super::task_due_time(&task).as_deref(), Some("0900"));
+    }
+
+    #[test]
+    fn task_due_time_range_extracts_start() {
+        let task = task_from_line("Meeting time:0900-1030 eid:e1");
+        assert_eq!(super::task_due_time(&task).as_deref(), Some("0900"));
+    }
+
+    #[test]
+    fn task_due_time_absent_is_none() {
+        let task = task_from_line("Buy milk eid:e1");
+        assert_eq!(super::task_due_time(&task), None);
+    }
+
+    #[test]
+    fn compute_time_tag_preserves_duration() {
+        // Existing tag "0900-1030" (90-min meeting), start moves to 1000 → "1000-1130"
+        let task = task_from_line("Meeting time:0900-1030 eid:e1");
+        let result = super::compute_time_tag_with_new_start(&task, "1000");
+        assert_eq!(result, "1000-1130");
+    }
+
+    #[test]
+    fn compute_time_tag_clamps_at_2359() {
+        // "2300-2330" duration=30m, new start=2345 → would be 2415 → clamp to 2359
+        let task = task_from_line("Late task time:2300-2330 eid:e1");
+        let result = super::compute_time_tag_with_new_start(&task, "2345");
+        assert_eq!(result, "2345-2359");
+    }
+
+    #[test]
+    fn compute_time_tag_no_end_time() {
+        // No end time — just write the new start
+        let task = task_from_line("Buy milk time:0900 eid:e1");
+        let result = super::compute_time_tag_with_new_start(&task, "1000");
+        assert_eq!(result, "1000");
+    }
+
+    // ── due_time LWW sync ───────────────────────────────────────────────────────
+
+    #[test]
+    fn due_time_reminder_to_task_propagation() {
+        // Reminder adds a time → task gets time: tag
+        let r = ReminderBuilder::new("e1")
+            .title("Morning task")
+            .due("2026-03-10")
+            .modified(past_time())
+            .build();
+        let mut reminder = r.clone();
+        reminder.due_time = Some("0900".to_string());
+
+        let task = task_with_eid("e1", "Morning task due:2026-03-10");
+
+        let mut state = empty_state();
+        state.items.insert(
+            "e1".to_string(),
+            SyncItemState {
+                eid: "e1".to_string(),
+                fields: SyncedFieldState {
+                    title: "Morning task".to_string(),
+                    priority: 0,
+                    is_completed: false,
+                    completion_date: None,
+                    due_date: Some("2026-03-10".to_string()),
+                    due_time: None, // baseline: no time
+                    notes: None,
+                    list: "Tasks".to_string(),
+                },
+                reminders_last_modified: Some(past_time()),
+                task_line_hash: task_line_hash(&task),
+                reminders_field_hash: 0,
+                last_synced: past_time(),
+                pushed: false,
+            },
+        );
+
+        let actions =
+            compute_sync_actions(&[reminder], &[task], &state, &default_config(), now(), None);
+        assert!(
+            actions
+                .iter()
+                .any(|a| matches!(a, SyncAction::UpdateTask { eid, .. } if eid == "e1")),
+            "expected UpdateTask for due_time propagation"
+        );
+    }
+
+    #[test]
+    fn due_time_task_to_reminder_propagation() {
+        // Task has time:0900, reminder baseline has no time → push to Reminders
+        let r = ReminderBuilder::new("e1")
+            .title("Morning task")
+            .due("2026-03-10")
+            .modified(past_time())
+            .build();
+
+        let task = task_from_line("Morning task due:2026-03-10 time:0900 eid:e1");
+
+        let mut state = empty_state();
+        state.items.insert(
+            "e1".to_string(),
+            SyncItemState {
+                eid: "e1".to_string(),
+                fields: SyncedFieldState {
+                    title: "Morning task".to_string(),
+                    priority: 0,
+                    is_completed: false,
+                    completion_date: None,
+                    due_date: Some("2026-03-10".to_string()),
+                    due_time: None, // baseline: no time
+                    notes: None,
+                    list: "Tasks".to_string(),
+                },
+                reminders_last_modified: Some(past_time()),
+                task_line_hash: 0,
+                reminders_field_hash: 0,
+                last_synced: past_time(),
+                pushed: false,
+            },
+        );
+
+        let actions = compute_sync_actions(
+            &[r],
+            &[task],
+            &state,
+            &default_config(),
+            now(),
+            Some(recent_time()),
+        );
+        assert!(
+            actions
+                .iter()
+                .any(|a| matches!(a, SyncAction::UpdateReminder { eid, .. } if eid == "e1")),
+            "expected UpdateReminder for due_time push"
+        );
     }
 
     // ── verify_post_sync ────────────────────────────────────────────────────────
@@ -4747,6 +5034,7 @@ mod tests {
             is_completed: false,
             completion_date: None,
             due_date: None,
+            due_time: None,
             notes: None,
             list: "Tasks".to_string(),
         };

@@ -28,6 +28,9 @@ public struct ReminderOutput: Codable {
     public let externalId: String
     public let title: String
     public let dueDate: String?
+    /// Time-of-day component of the due date, as `"HHMM"` (24-hour, zero-padded).
+    /// `nil` when the reminder has no due time (date-only or no due date at all).
+    public let dueTime: String?
     public let priority: Int
     public let isCompleted: Bool
     public let completionDate: String?
@@ -41,6 +44,7 @@ public struct ReminderOutput: Codable {
         externalId: String,
         title: String,
         dueDate: String?,
+        dueTime: String? = nil,
         priority: Int,
         isCompleted: Bool,
         completionDate: String?,
@@ -53,6 +57,7 @@ public struct ReminderOutput: Codable {
         self.externalId = externalId
         self.title = title
         self.dueDate = dueDate
+        self.dueTime = dueTime
         self.priority = priority
         self.isCompleted = isCompleted
         self.completionDate = completionDate

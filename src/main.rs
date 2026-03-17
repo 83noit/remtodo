@@ -36,8 +36,8 @@ use remtodo::sync::actions::SyncAction;
 use remtodo::sync::config::{ListSyncConfig, PriorityMap};
 use remtodo::sync::engine::{
     apply_task_actions, build_initial_state, compute_release_set, compute_sync_actions_ext,
-    extract_title, synced_field_hash, task_completion_date, task_due_date, task_line_hash,
-    task_notes, task_priority, verify_post_sync,
+    extract_title, synced_field_hash, task_completion_date, task_due_date, task_due_time,
+    task_line_hash, task_notes, task_priority, verify_post_sync,
 };
 use remtodo::sync::persistence::{file_mtime_utc, load_state, resolve_state_path, save_state};
 use remtodo::sync::recurrence::collect_recurrence_spawns;
@@ -75,6 +75,7 @@ fn apply_create_result(
                 is_completed: t.finished,
                 completion_date: task_completion_date(t),
                 due_date: task_due_date(t),
+                due_time: task_due_time(t),
                 notes: task_notes(t),
                 list: target_list.to_owned(),
             };
@@ -130,6 +131,7 @@ fn apply_resurrect_result(
             is_completed: t.finished,
             completion_date: task_completion_date(t),
             due_date: task_due_date(t),
+            due_time: task_due_time(t),
             notes: task_notes(t),
             list: target_list.to_owned(),
         };
@@ -301,6 +303,7 @@ fn execute_reminder_actions(
                     list_name: target_list.clone(),
                     priority: task_priority(task, &priority_map),
                     due_date: task_due_date(task),
+                    due_time: task_due_time(task),
                     notes: task_notes(task),
                     is_completed: task.finished,
                     completion_date: task_completion_date(task),
@@ -334,6 +337,7 @@ fn execute_reminder_actions(
                     list_name: target_list.clone(),
                     priority: reminder_update.priority.unwrap_or(0),
                     due_date: reminder_update.due_date.clone().and_then(|x| x),
+                    due_time: reminder_update.due_time.clone().and_then(|x| x),
                     notes: reminder_update.notes.clone().and_then(|x| x),
                     is_completed: reminder_update.is_completed.unwrap_or(false),
                     completion_date: reminder_update.completion_date.clone().and_then(|x| x),
@@ -421,6 +425,7 @@ fn execute_reminder_actions_individual(
                     list_name: target_list.clone(),
                     priority: task_priority(task, priority_map),
                     due_date: task_due_date(task),
+                    due_time: task_due_time(task),
                     notes: task_notes(task),
                     is_completed: task.finished,
                     completion_date: task_completion_date(task),
@@ -488,6 +493,7 @@ fn execute_reminder_actions_individual(
                     list_name: target_list.clone(),
                     priority: reminder_update.priority.unwrap_or(0),
                     due_date: reminder_update.due_date.clone().and_then(|x| x),
+                    due_time: reminder_update.due_time.clone().and_then(|x| x),
                     notes: reminder_update.notes.clone().and_then(|x| x),
                     is_completed: reminder_update.is_completed.unwrap_or(false),
                     completion_date: reminder_update.completion_date.clone().and_then(|x| x),

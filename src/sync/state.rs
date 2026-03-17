@@ -11,6 +11,10 @@ pub struct SyncedFieldState {
     pub is_completed: bool,
     pub completion_date: Option<String>,
     pub due_date: Option<String>,
+    /// Time-of-day from the Reminders side, as `"HHMM"` (24-hour, zero-padded).
+    /// `None` means date-only or no due date.
+    #[serde(default)]
+    pub due_time: Option<String>,
     pub notes: Option<String>,
     pub list: String,
 }

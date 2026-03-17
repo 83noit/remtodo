@@ -112,6 +112,7 @@ mod tests {
             is_completed: None,
             completion_date: None,
             due_date: None,
+            due_time: None,
             notes: None,
         }
     }

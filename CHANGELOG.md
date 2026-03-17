@@ -3,6 +3,24 @@
 All notable changes to this project will be documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.3.0] - 2026-03-17
+
+### Added
+
+- **`time:` tag ↔ Apple Reminders due-time sync**: the TTDL agenda tag
+  `time:HHMM` is now synced with the `dueDateComponents.hour/minute` field
+  on Apple Reminders.  Both the 4-digit (`time:0930`) and TTDL's 3-digit
+  shorthand (`time:900`) are accepted; all values are normalised to 4-digit
+  HHMM for comparison and storage.
+
+  - When only a start time is present (`time:HHMM`), it is written directly
+    to/from the Reminders due-time component.
+  - When an end time is present (`time:HHMM-HHMM`), the duration is preserved
+    across edits: if the start changes on the Reminders side the end is
+    recomputed as `new_start + original_duration` (clamped to `2359`).
+  - The `due_time` field follows the same `writeback.due_date` config flag as
+    the due date, so it can be made read-only in the same way.
+
 ## [1.2.0] - 2026-03-15
 
 ### Changed

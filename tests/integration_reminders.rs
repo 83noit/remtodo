@@ -100,6 +100,7 @@ fn make_input(title: &str) -> CreateReminderInput {
         list_name: TEST_LIST.to_string(),
         priority: 0,
         due_date: None,
+        due_time: None,
         notes: None,
         is_completed: false,
         completion_date: None,
@@ -137,6 +138,7 @@ fn crud_lifecycle() {
         is_completed: None,
         completion_date: None,
         due_date: None,
+        due_time: None,
         notes: None,
     };
     g.cli
@@ -242,6 +244,7 @@ fn clear_due_date() {
         eid: r.external_id.clone(),
         list_name: TEST_LIST.to_string(),
         due_date: Some(None),
+        due_time: None,
         title: None,
         priority: None,
         is_completed: None,
@@ -280,6 +283,7 @@ fn clear_notes() {
         is_completed: None,
         completion_date: None,
         due_date: None,
+        due_time: None,
     };
     g.cli
         .update_reminder(&update)
@@ -306,6 +310,7 @@ fn mark_complete_and_uncomplete() {
         title: None,
         priority: None,
         due_date: None,
+        due_time: None,
         notes: None,
     };
     g.cli
@@ -327,6 +332,7 @@ fn mark_complete_and_uncomplete() {
         title: None,
         priority: None,
         due_date: None,
+        due_time: None,
         notes: None,
     };
     g.cli.update_reminder(&unupdate).expect("uncomplete failed");
@@ -368,6 +374,7 @@ fn update_preserves_unchanged_fields() {
         is_completed: None,
         completion_date: None,
         due_date: None,
+        due_time: None,
         notes: None,
     };
     g.cli
