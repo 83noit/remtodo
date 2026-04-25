@@ -674,9 +674,9 @@ dependencies = [
 
 [[package]]
 name = "todo_lib"
-version = "11.0.0"
+version = "11.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "bc0ac8bb4f56071ab6b57b739408ceeaf02e47b2ffdf4672f5b3f80292b33a4f"
+checksum = "569711a8ab52110a521f63e79a397fab28c4e5dddbb589d42f64ce57c4bd5144"
 dependencies = [
  "chrono",
  "lazy_static",
